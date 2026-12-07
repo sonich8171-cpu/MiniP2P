@@ -5,21 +5,26 @@ import {
   FileCheck2,
   FilePlus2,
   LayoutDashboard,
+  LogOut,
   Menu,
   PackageCheck,
   PackageMinus,
   RotateCcw,
   ShieldCheck,
   ShoppingCart,
+  UserCog,
   X,
 } from 'lucide-react';
+import { AccountAccessModal } from './components/AccountAccessModal';
 import { ApprovalModule } from './components/ApprovalModule';
+import { AuthGate } from './components/AuthGate';
 import { DashboardModule } from './components/DashboardModule';
 import { GoodsIssueModule } from './components/GoodsIssueModule';
 import { GoodsReceiptModule } from './components/GoodsReceiptModule';
 import { MasterDataModule } from './components/MasterDataModule';
 import { PurchaseOrderModule } from './components/PurchaseOrderModule';
 import { SupplierInvoiceModule } from './components/SupplierInvoiceModule';
+import { useAuth } from './contexts/AuthContext';
 import { useMiniP2PStore } from './hooks/useMiniP2PStore';
 import { ModuleId } from './types/p2p';
 import { computeDashboardMetrics } from './utils/p2pEngine';
@@ -43,6 +48,14 @@ const MODULE_TITLES: Record<ModuleId, string> = {
 
 export default function App() {
   const {
+    profile,
+    isVerified,
+    isManagerOrAdmin,
+    signOutUser,
+    recordApprovalAuditLog,
+  } = useAuth();
+
+  const {
     state,
     feedback,
     dismissFeedback,
@@ -65,6 +78,7 @@ export default function App() {
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [prefillPO, setPrefillPO] = useState<{
     materialId: string;
     supplierId: string;
@@ -123,6 +137,70 @@ export default function App() {
     state.invoices.length +
     state.goodsIssues.length;
 
+  if (!isVerified || !profile) {
+    return <AuthGate />;
+  }
+
+  const userInitials = profile.displayName
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
+  const handleAuthorizedApprovePO = (
+    poId: string,
+    approverName: string,
+    notes?: string
+  ) => {
+    if (!isManagerOrAdmin) return;
+    const target = state.purchaseOrders.find((p) => p.id === poId);
+    approvePurchaseOrder(poId, approverName, notes);
+    if (target) {
+      void recordApprovalAuditLog({
+        poNumber: target.poNumber,
+        poAmount: target.totalAmount,
+        decision: 'Approved',
+        notes,
+      });
+    }
+  };
+
+  const handleAuthorizedRejectPO = (
+    poId: string,
+    approverName: string,
+    reason: string
+  ) => {
+    if (!isManagerOrAdmin) return;
+    const target = state.purchaseOrders.find((p) => p.id === poId);
+    rejectPurchaseOrder(poId, approverName, reason);
+    if (target) {
+      void recordApprovalAuditLog({
+        poNumber: target.poNumber,
+        poAmount: target.totalAmount,
+        decision: 'Rejected',
+        notes: reason,
+      });
+    }
+  };
+
+  const handleAuthorizedOverrideInvoice = (
+    invoiceId: string,
+    overrideNote: string
+  ) => {
+    if (!isManagerOrAdmin) return;
+    const inv = state.invoices.find((i) => i.id === invoiceId);
+    overrideBlockedInvoice(invoiceId, overrideNote);
+    if (inv) {
+      void recordApprovalAuditLog({
+        poNumber: inv.poNumber,
+        poAmount: inv.totalAmount,
+        decision: 'Override',
+        notes: overrideNote,
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex">
       {/* Desktop Sidebar */}
@@ -166,13 +244,54 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-1.5">
-          <div className="font-mono text-[11px] text-slate-300 tabular-nums">
-            Active Dataset: {totalRecordsCount} records
+        <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-3">
+          {/* Authenticated User Profile Strip */}
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+            <button
+              type="button"
+              onClick={() => setAccountModalOpen(true)}
+              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90"
+            >
+              {profile.photoURL ? (
+                <img
+                  src={profile.photoURL}
+                  alt={profile.displayName}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-md object-cover border border-slate-700 shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-md bg-slate-800 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {userInitials || 'MP'}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white truncate">
+                  {profile.displayName}
+                </div>
+                <div className="text-[11px] font-mono text-slate-400 truncate">
+                  {profile.role} · Account
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="p-1.5 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 shrink-0"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
-          <p className="leading-relaxed text-[11px] text-slate-400">
-            Simulated coursework prototype. Not SAP software. All data is synthetic.
-          </p>
+
+          <div className="space-y-1">
+            <div className="font-mono text-[11px] text-slate-300 tabular-nums">
+              Active Dataset: {totalRecordsCount} records
+            </div>
+            <p className="leading-relaxed text-[11px] text-slate-400">
+              Simulated coursework prototype. Not SAP software. All data is synthetic.
+            </p>
+          </div>
         </div>
       </aside>
 
@@ -225,8 +344,33 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-800 text-[11px] text-slate-400">
-              Simulated coursework prototype. Not SAP software. All data is synthetic.
+            <div className="p-4 border-t border-slate-800 space-y-3 text-[11px] text-slate-400">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setAccountModalOpen(true);
+                  }}
+                  className="flex items-center gap-2 min-w-0 text-left text-white"
+                >
+                  <UserCog className="w-4 h-4 shrink-0 text-slate-300" aria-hidden="true" />
+                  <span className="truncate font-medium">
+                    {profile.displayName} ({profile.role})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void signOutUser()}
+                  className="text-slate-300 hover:text-white p-1"
+                  aria-label="Sign Out"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p>
+                Simulated coursework prototype. Not SAP software. All data is synthetic.
+              </p>
             </div>
           </aside>
         </div>
@@ -331,8 +475,10 @@ export default function App() {
           {activeModule === 'approvals' && (
             <ApprovalModule
               state={state}
-              onApprovePO={approvePurchaseOrder}
-              onRejectPO={rejectPurchaseOrder}
+              canApprove={isManagerOrAdmin}
+              defaultApproverName={profile.displayName}
+              onApprovePO={handleAuthorizedApprovePO}
+              onRejectPO={handleAuthorizedRejectPO}
             />
           )}
 
@@ -346,9 +492,10 @@ export default function App() {
           {activeModule === 'invoices' && (
             <SupplierInvoiceModule
               state={state}
+              canOverride={isManagerOrAdmin}
               onCreateInvoice={createSupplierInvoice}
               onRecheckMatch={recheckInvoiceMatch}
-              onOverrideBlock={overrideBlockedInvoice}
+              onOverrideBlock={handleAuthorizedOverrideInvoice}
               onPayInvoice={payInvoice}
             />
           )}
@@ -419,6 +566,11 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <AccountAccessModal
+        open={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+      />
     </div>
   );
 }

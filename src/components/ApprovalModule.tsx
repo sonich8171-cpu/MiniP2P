@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Search, ShieldCheck, X } from 'lucide-react';
+import { Check, Lock, Search, ShieldCheck, X } from 'lucide-react';
 import { APPROVAL_THRESHOLD_INR } from '../data/seedData';
 import { MiniP2PState } from '../types/p2p';
 import { formatINR, formatNumber } from '../utils/p2pEngine';
@@ -7,16 +7,20 @@ import { getPOStatusTone, StatusLabel } from './StatusLabel';
 
 interface ApprovalModuleProps {
   state: MiniP2PState;
+  canApprove?: boolean;
+  defaultApproverName?: string;
   onApprovePO: (poId: string, approverName: string, notes?: string) => void;
   onRejectPO: (poId: string, approverName: string, reason: string) => void;
 }
 
 export function ApprovalModule({
   state,
+  canApprove = true,
+  defaultApproverName = 'R. Nair (Plant Head)',
   onApprovePO,
   onRejectPO,
 }: ApprovalModuleProps) {
-  const [approverName, setApproverName] = useState('R. Nair (Plant Head)');
+  const [approverName, setApproverName] = useState(defaultApproverName);
   const [commentsById, setCommentsById] = useState<Record<string, string>>({});
   const [historySearch, setHistorySearch] = useState('');
   const [historyFilter, setHistoryFilter] = useState<'ALL' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -65,19 +69,42 @@ export function ApprovalModule({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="approver-input" className="text-xs font-medium text-slate-600 whitespace-nowrap">
-            Approving Officer:
-          </label>
-          <input
-            id="approver-input"
-            type="text"
-            value={approverName}
-            onChange={(e) => setApproverName(e.target.value)}
-            className="border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:border-[#0A6ED1]"
+        {canApprove ? (
+          <div className="flex items-center gap-3">
+            <label htmlFor="approver-input" className="text-xs font-medium text-slate-600 whitespace-nowrap">
+              Approving Officer:
+            </label>
+            <input
+              id="approver-input"
+              type="text"
+              value={approverName}
+              onChange={(e) => setApproverName(e.target.value)}
+              className="border border-slate-200 rounded-md px-3 py-1.5 text-xs font-medium text-slate-900 bg-white focus:outline-none focus:border-[#0A6ED1]"
+            />
+          </div>
+        ) : (
+          <StatusLabel
+            label="Read-Only View (Manager / Admin Required)"
+            tone="warning"
+            icon="lock"
           />
-        </div>
+        )}
       </section>
+
+      {!canApprove && (
+        <section
+          role="alert"
+          className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3 text-xs text-amber-900"
+        >
+          <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+          <div>
+            <div className="font-semibold">Restricted Authorization Policy</div>
+            <p className="mt-0.5 text-amber-800">
+              Your account currently holds the standard Buyer role. Approving or rejecting high-value Purchase Orders (&gt; {formatINR(APPROVAL_THRESHOLD_INR)}) is restricted to verified Plant Managers and Administrators.
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* Pending Approval Queue */}
       <section className="bg-white border border-slate-200 rounded-lg p-5">
@@ -159,40 +186,42 @@ export function ApprovalModule({
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
-                    <input
-                      type="text"
-                      value={comment}
-                      onChange={(e) =>
-                        setCommentsById((prev) => ({ ...prev, [po.id]: e.target.value }))
-                      }
-                      placeholder="Optional approval note or rejection reason..."
-                      aria-label={`Approval comment for ${po.poNumber}`}
-                      className="flex-1 min-w-[220px] border border-slate-200 rounded-md px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#0A6ED1]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => onApprovePO(po.id, approverName, comment)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 transition-colors whitespace-nowrap"
-                    >
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      Approve &amp; Release
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onRejectPO(
-                          po.id,
-                          approverName,
-                          comment || 'Budget or inventory hold by Manager.'
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-red-700 border border-red-200 bg-white rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      Reject
-                    </button>
-                  </div>
+                  {canApprove && (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <input
+                        type="text"
+                        value={comment}
+                        onChange={(e) =>
+                          setCommentsById((prev) => ({ ...prev, [po.id]: e.target.value }))
+                        }
+                        placeholder="Optional approval note or rejection reason..."
+                        aria-label={`Approval comment for ${po.poNumber}`}
+                        className="flex-1 min-w-[220px] border border-slate-200 rounded-md px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#0A6ED1]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onApprovePO(po.id, approverName, comment)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 transition-colors whitespace-nowrap"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        Approve &amp; Release
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRejectPO(
+                            po.id,
+                            approverName,
+                            comment || 'Budget or inventory hold by Manager.'
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-red-700 border border-red-200 bg-white rounded-md hover:bg-red-50 transition-colors whitespace-nowrap"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        Reject
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}

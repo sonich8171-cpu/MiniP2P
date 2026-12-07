@@ -21,6 +21,7 @@ import { getInvoiceStatusTone, StatusLabel } from './StatusLabel';
 
 interface SupplierInvoiceModuleProps {
   state: MiniP2PState;
+  canOverride?: boolean;
   onCreateInvoice: (input: {
     poId: string;
     vendorInvoiceRef: string;
@@ -35,6 +36,7 @@ interface SupplierInvoiceModuleProps {
 
 export function SupplierInvoiceModule({
   state,
+  canOverride = true,
   onCreateInvoice,
   onRecheckMatch,
   onOverrideBlock,
@@ -480,17 +482,19 @@ export function SupplierInvoiceModule({
                               <RefreshCw className="w-3 h-3" aria-hidden="true" />
                               Re-Match
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOverrideTarget(inv);
-                                setOverrideNote('');
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-800 border border-amber-200 bg-amber-50/60 rounded-md hover:bg-amber-50"
-                            >
-                              <ShieldAlert className="w-3 h-3" aria-hidden="true" />
-                              Release
-                            </button>
+                            {canOverride && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOverrideTarget(inv);
+                                  setOverrideNote('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-amber-800 border border-amber-200 bg-amber-50/60 rounded-md hover:bg-amber-50"
+                              >
+                                <ShieldAlert className="w-3 h-3" aria-hidden="true" />
+                                Release
+                              </button>
+                            )}
                           </>
                         )}
 
