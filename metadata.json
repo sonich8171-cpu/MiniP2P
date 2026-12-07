@@ -1,0 +1,6 @@
+{
+  "name": "MiniP2P",
+  "description": "Simulated SAP S/4HANA Procure-to-Pay operations workspace for small manufacturing procurement, inventory, and three-way invoice matching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
